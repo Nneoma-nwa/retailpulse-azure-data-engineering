@@ -1,0 +1,64 @@
+{
+  "name": "DS_RetailPulse_Raw_File",
+  "properties": {
+    "linkedServiceName": {
+      "referenceName": "LS_ADLS_RetailPulse",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "folderPath": {
+        "type": "string"
+      },
+      "fileName": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "DelimitedText",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobFSLocation",
+        "fileName": {
+          "value": "@dataset().fileName",
+          "type": "Expression"
+        },
+        "folderPath": {
+          "value": "@dataset().folderPath",
+          "type": "Expression"
+        },
+        "fileSystem": "retailpulse"
+      },
+      "columnDelimiter": ",",
+      "escapeChar": "\\",
+      "firstRowAsHeader": true,
+      "quoteChar": "\""
+    },
+    "schema": [
+      {
+        "name": "customer_id",
+        "type": "String"
+      },
+      {
+        "name": "customer_name",
+        "type": "String"
+      },
+      {
+        "name": "gender",
+        "type": "String"
+      },
+      {
+        "name": "signup_date",
+        "type": "String"
+      },
+      {
+        "name": "loyalty_tier",
+        "type": "String"
+      },
+      {
+        "name": "home_region",
+        "type": "String"
+      }
+    ]
+  },
+  "type": "Microsoft.DataFactory/factories/datasets"
+}

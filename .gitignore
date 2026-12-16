@@ -1,0 +1,31 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Databricks / Spark local artifacts
+.spark-warehouse/
+metastore_db/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local data and exports
+*.csv
+*.parquet
+*.delta/
+data/raw/
+data/processed/
+exports/

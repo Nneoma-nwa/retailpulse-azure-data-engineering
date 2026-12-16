@@ -1,0 +1,62 @@
+{
+  "name": "DS_RetailPulse_Gold_Export",
+  "properties": {
+    "linkedServiceName": {
+      "referenceName": "LS_ADLS_RetailPulse",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "folderPath": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "Parquet",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobFSLocation",
+        "folderPath": {
+          "value": "@dataset().folderPath",
+          "type": "Expression"
+        },
+        "fileSystem": "retailpulse"
+      },
+      "compressionCodec": "snappy"
+    },
+    "schema": [
+      {
+        "name": "customer_id",
+        "type": "UTF8"
+      },
+      {
+        "name": "customer_name",
+        "type": "UTF8"
+      },
+      {
+        "name": "gender",
+        "type": "UTF8"
+      },
+      {
+        "name": "signup_date",
+        "type": "DATE"
+      },
+      {
+        "name": "loyalty_tier",
+        "type": "UTF8"
+      },
+      {
+        "name": "home_region",
+        "type": "UTF8"
+      },
+      {
+        "name": "run_id",
+        "type": "UTF8"
+      },
+      {
+        "name": "processed_at",
+        "type": "INT96"
+      }
+    ]
+  },
+  "type": "Microsoft.DataFactory/factories/datasets"
+}

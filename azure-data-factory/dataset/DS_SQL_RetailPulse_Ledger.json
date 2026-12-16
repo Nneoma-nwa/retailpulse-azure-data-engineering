@@ -1,0 +1,79 @@
+{
+  "name": "DS_SQL_RetailPulse_Ledger",
+  "properties": {
+    "linkedServiceName": {
+      "referenceName": "LS_AzureSQL_RetailPulse",
+      "type": "LinkedServiceReference"
+    },
+    "annotations": [],
+    "type": "AzureSqlTable",
+    "schema": [
+      {
+        "name": "file_batch_id",
+        "type": "bigint",
+        "precision": 19
+      },
+      {
+        "name": "source_file_path",
+        "type": "nvarchar"
+      },
+      {
+        "name": "source_last_modified_utc",
+        "type": "datetime2",
+        "scale": 7
+      },
+      {
+        "name": "file_size_bytes",
+        "type": "bigint",
+        "precision": 19
+      },
+      {
+        "name": "status",
+        "type": "varchar"
+      },
+      {
+        "name": "pipeline_run_id",
+        "type": "nvarchar"
+      },
+      {
+        "name": "started_at_utc",
+        "type": "datetime2",
+        "scale": 7
+      },
+      {
+        "name": "completed_at_utc",
+        "type": "datetime2",
+        "scale": 7
+      },
+      {
+        "name": "rows_read",
+        "type": "bigint",
+        "precision": 19
+      },
+      {
+        "name": "rows_processed",
+        "type": "bigint",
+        "precision": 19
+      },
+      {
+        "name": "error_message",
+        "type": "nvarchar"
+      },
+      {
+        "name": "created_at_utc",
+        "type": "datetime2",
+        "scale": 7
+      },
+      {
+        "name": "updated_at_utc",
+        "type": "datetime2",
+        "scale": 7
+      }
+    ],
+    "typeProperties": {
+      "schema": "dbo",
+      "table": "SourceFileProcessingLedger"
+    }
+  },
+  "type": "Microsoft.DataFactory/factories/datasets"
+}

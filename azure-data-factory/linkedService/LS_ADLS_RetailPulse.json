@@ -1,0 +1,12 @@
+{
+  "name": "LS_ADLS_RetailPulse",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "description": "RetailPulse Data Lake Storage Gen2 connection",
+    "annotations": [],
+    "type": "AzureBlobFS",
+    "typeProperties": {
+      "url": "https://<storage-account>.dfs.core.windows.net/"
+    }
+  }
+}

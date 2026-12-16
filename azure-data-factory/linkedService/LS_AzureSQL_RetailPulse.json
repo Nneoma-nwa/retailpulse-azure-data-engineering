@@ -1,0 +1,16 @@
+{
+  "name": "LS_AzureSQL_RetailPulse",
+  "type": "Microsoft.DataFactory/factories/linkedservices",
+  "properties": {
+    "description": "RetailPulse Azure SQL reporting database connection",
+    "annotations": [],
+    "type": "AzureSqlDatabase",
+    "typeProperties": {
+      "server": "<sql-server>.database.windows.net",
+      "database": "<database-name>",
+      "encrypt": "mandatory",
+      "trustServerCertificate": false,
+      "authenticationType": "SystemAssignedManagedIdentity"
+    }
+  }
+}

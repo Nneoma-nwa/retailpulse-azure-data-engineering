@@ -1,0 +1,59 @@
+{
+  "name": "DS_SQL_Gold_Load",
+  "properties": {
+    "linkedServiceName": {
+      "referenceName": "LS_AzureSQL_RetailPulse",
+      "type": "LinkedServiceReference"
+    },
+    "parameters": {
+      "tableName": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "type": "AzureSqlTable",
+    "schema": [
+      {
+        "name": "customer_id",
+        "type": "nvarchar"
+      },
+      {
+        "name": "customer_name",
+        "type": "nvarchar"
+      },
+      {
+        "name": "gender",
+        "type": "nvarchar"
+      },
+      {
+        "name": "signup_date",
+        "type": "date"
+      },
+      {
+        "name": "loyalty_tier",
+        "type": "nvarchar"
+      },
+      {
+        "name": "home_region",
+        "type": "nvarchar"
+      },
+      {
+        "name": "run_id",
+        "type": "nvarchar"
+      },
+      {
+        "name": "processed_at",
+        "type": "datetime2",
+        "scale": 7
+      }
+    ],
+    "typeProperties": {
+      "schema": "load",
+      "table": {
+        "value": "@dataset().tableName",
+        "type": "Expression"
+      }
+    }
+  },
+  "type": "Microsoft.DataFactory/factories/datasets"
+}

@@ -1,0 +1,995 @@
+{
+    "name": "PL_RetailPulse_Raw_To_Silver",
+    "properties": {
+        "activities": [
+            {
+                "name": "GM_List_Raw_Files",
+                "type": "GetMetadata",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Start_Pipeline_Log",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "dataset": {
+                        "referenceName": "DS_RetailPulse_Raw_Folder",
+                        "type": "DatasetReference"
+                    },
+                    "fieldList": [
+                        "childItems"
+                    ],
+                    "storeSettings": {
+                        "type": "AzureBlobFSReadSettings",
+                        "recursive": true,
+                        "enablePartitionDiscovery": false
+                    },
+                    "formatSettings": {
+                        "type": "DelimitedTextReadSettings"
+                    }
+                }
+            },
+            {
+                "name": "JOB_RetailPulse_Processing",
+                "type": "DatabricksJob",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Start_Selected_Sales_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "jobId": "471061000575150",
+                    "jobParameters": {
+                        "sales_files_json": {
+                            "value": "@string(activity('LK_Get_Pending_Sales_Files').output.value)",
+                            "type": "Expression"
+                        },
+                        "processing_mode": "incremental"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "FE_Load_Gold_Exports",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "JOB_RetailPulse_Processing",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@json('[{\"folder\":\"dim_customer\",\"table\":\"DimCustomer\"},{\"folder\":\"dim_product\",\"table\":\"DimProduct\"},{\"folder\":\"dim_store\",\"table\":\"DimStore\"},{\"folder\":\"fact_sales\",\"table\":\"FactSales\"},{\"folder\":\"fact_inventory\",\"table\":\"FactInventory\"}]')",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "CP_Load_DimCustomer",
+                            "type": "Copy",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "ParquetSource",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSReadSettings",
+                                        "recursive": true,
+                                        "wildcardFileName": "*.parquet",
+                                        "enablePartitionDiscovery": false
+                                    },
+                                    "formatSettings": {
+                                        "type": "ParquetReadSettings"
+                                    }
+                                },
+                                "sink": {
+                                    "type": "AzureSqlSink",
+                                    "preCopyScript": {
+                                        "value": "@concat('TRUNCATE TABLE load.', item().table, ';')",
+                                        "type": "Expression"
+                                    },
+                                    "writeBehavior": "insert",
+                                    "sqlWriterUseTableLock": false,
+                                    "disableMetricsCollection": false
+                                },
+                                "enableStaging": false,
+                                "translator": {
+                                    "type": "TabularTranslator",
+                                    "typeConversion": true,
+                                    "typeConversionSettings": {
+                                        "allowDataTruncation": true,
+                                        "treatBooleanAsNumber": false
+                                    }
+                                }
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "DS_RetailPulse_Gold_Export",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "folderPath": {
+                                            "value": "@concat('sql_exports/', string(activity('JOB_RetailPulse_Processing').output.runId), '/', item().folder)",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "DS_SQL_Gold_Load",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "tableName": {
+                                            "value": "@item().table",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "SP_Load_Gold",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Load_Gold_Exports",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[load].[usp_LoadGold]",
+                    "storedProcedureParameters": {
+                        "run_id": {
+                            "value": {
+                                "value": "@string(activity('JOB_RetailPulse_Processing').output.runId)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "SP_Start_Pipeline_Log",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_StartPipelineBatch]",
+                    "storedProcedureParameters": {
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "SP_Complete_Pipeline_Log_Succeeded",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Complete_Selected_Sales_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_CompletePipelineBatch]",
+                    "storedProcedureParameters": {
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "status": {
+                            "value": "Succeeded",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "SP_Complete_Pipeline_Log_Failed",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Fail_Selected_Sales_Files_Processing",
+                        "dependencyConditions": [
+                            "Completed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_CompletePipelineBatch]",
+                    "storedProcedureParameters": {
+                        "error_message": {
+                            "value": {
+                                "value": "@string(activity('JOB_RetailPulse_Processing').error.message)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "status": {
+                            "value": "Failed",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "FAIL_RetailPulse_Pipeline",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Complete_Pipeline_Log_Failed",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": "RetailPulse pipeline failed. Check PipelineBatchLog for details.",
+                    "errorCode": "RETAILPULSE_PIPELINE_FAILED"
+                }
+            },
+            {
+                "name": "SP_Log_GM_Failure",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "GM_List_Raw_Files",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_CompletePipelineBatch]",
+                    "storedProcedureParameters": {
+                        "error_message": {
+                            "value": {
+                                "value": "@string(activity('GM_List_Raw_Files').error.message)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "status": {
+                            "value": "Failed",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "SP_Log_ForEach_Failure",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Load_Gold_Exports",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_CompletePipelineBatch]",
+                    "storedProcedureParameters": {
+                        "error_message": {
+                            "value": {
+                                "value": "@string(activity('FE_Load_Gold_Exports').error.message)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "status": {
+                            "value": "Failed",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "FAIL_RetailPulse_ForEach_Failed",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Log_ForEach_Failure",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": "RetailPulse export loading failed. Check PipelineBatchLog for details.",
+                    "errorCode": "RETAILPULSE_FOREACH_FAILED"
+                }
+            },
+            {
+                "name": "SP_Log_Gold_Load_Failure",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Load_Gold",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "storedProcedureName": "[dbo].[usp_CompletePipelineBatch]",
+                    "storedProcedureParameters": {
+                        "error_message": {
+                            "value": {
+                                "value": "@string(activity('SP_Load_Gold').error.message)",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "pipeline_name": {
+                            "value": "PL_RetailPulse_Raw_To_Silver",
+                            "type": "String"
+                        },
+                        "pipeline_run_id": {
+                            "value": {
+                                "value": "@pipeline().RunId",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        },
+                        "status": {
+                            "value": "Failed",
+                            "type": "String"
+                        }
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_AzureSQL_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "FAIL_RetailPulse_Gold_Load_Failed",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Log_Gold_Load_Failure",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": "RetailPulse Gold loading failed. Check PipelineBatchLog for details.",
+                    "errorCode": "RETAILPULSE_GOLD_LOAD_FAILED"
+                }
+            },
+            {
+                "name": "FAIL_RetailPulse_Metadata_Failed",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Log_GM_Failure",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": "RetailPulse metadata listing failed. Check PipelineBatchLog for details.",
+                    "errorCode": "RETAILPULSE_METADATA_FAILED"
+                }
+            },
+            {
+                "name": "FAIL_RetailPulse_Start_Log_Failed",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Start_Pipeline_Log",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": "RetailPulse pipeline could not create its initial audit log record.",
+                    "errorCode": "RETAILPULSE_START_LOG_FAILED"
+                }
+            },
+            {
+                "name": "FE_Register_Sales_Files",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "GM_List_Raw_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('GM_List_Raw_Files').output.childItems",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "GM_Get_Sales_File_Metadata",
+                            "type": "GetMetadata",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "dataset": {
+                                    "referenceName": "DS_RetailPulse_Raw_File",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "folderPath": "raw/sales",
+                                        "fileName": "@item().name"
+                                    }
+                                },
+                                "fieldList": [
+                                    "lastModified",
+                                    "size"
+                                ],
+                                "storeSettings": {
+                                    "type": "AzureBlobFSReadSettings",
+                                    "recursive": true,
+                                    "enablePartitionDiscovery": false
+                                },
+                                "formatSettings": {
+                                    "type": "DelimitedTextReadSettings"
+                                }
+                            }
+                        },
+                        {
+                            "name": "SP_Register_Sales_File",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "GM_Get_Sales_File_Metadata",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "[dbo].[usp_RegisterSourceFile]",
+                                "storedProcedureParameters": {
+                                    "file_size_bytes": {
+                                        "value": {
+                                            "value": "@activity('GM_Get_Sales_File_Metadata').output.size",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "source_file_path": {
+                                        "value": {
+                                            "value": "@concat('raw/sales/', item().name)",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "source_last_modified_utc": {
+                                        "value": {
+                                            "value": "@activity('GM_Get_Sales_File_Metadata').output.lastModified",
+                                            "type": "Expression"
+                                        },
+                                        "type": "DateTime"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSQL_RetailPulse",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "JOB_Commit_Sales_Registry",
+                "type": "DatabricksJob",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Load_Gold",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "jobId": "1076996799268735",
+                    "jobParameters": {
+                        "run_id": {
+                            "value": "@string(activity('JOB_RetailPulse_Processing').output.runId)",
+                            "type": "Expression"
+                        },
+                        "commit_enabled": "true"
+                    }
+                },
+                "linkedServiceName": {
+                    "referenceName": "LS_Databricks_RetailPulse",
+                    "type": "LinkedServiceReference"
+                }
+            },
+            {
+                "name": "LK_Get_Pending_Sales_Files",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "FE_Register_Sales_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "AzureSqlSource",
+                        "sqlReaderQuery": "\nSELECT\n    file_batch_id,\n    source_file_path,\n    source_last_modified_utc,\n    file_size_bytes\nFROM dbo.SourceFileProcessingLedger\nWHERE status = 'Pending'\nORDER BY source_file_path, source_last_modified_utc;",
+                        "queryTimeout": "02:00:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "DS_SQL_RetailPulse_Ledger",
+                        "type": "DatasetReference"
+                    },
+                    "firstRowOnly": false
+                }
+            },
+            {
+                "name": "FE_Start_Selected_Sales_Files",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "LK_Get_Pending_Sales_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('LK_Get_Pending_Sales_Files').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SP_Start_Selected_Sales_File",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "dbo.usp_StartSourceFileProcessing",
+                                "storedProcedureParameters": {
+                                    "@file_batch_id": {
+                                        "value": {
+                                            "value": "@item().file_batch_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "@pipeline_run_id": {
+                                        "value": {
+                                            "value": "@pipeline().RunId",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSQL_RetailPulse",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "FE_Complete_Selected_Sales_Files",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "JOB_Commit_Sales_Registry",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('LK_Get_Pending_Sales_Files').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SP_Complete_Selected_Sales_File",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "dbo.usp_CompleteSourceFileProcessing",
+                                "storedProcedureParameters": {
+                                    "@file_batch_id": {
+                                        "value": {
+                                            "value": "@item().file_batch_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "@pipeline_run_id": {
+                                        "value": {
+                                            "value": "@pipeline().RunId",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSQL_RetailPulse",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "FE_Fail_Selected_Sales_Files_Processing",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "JOB_RetailPulse_Processing",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('LK_Get_Pending_Sales_Files').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SP_Fail_Selected_Sales_File_Processing",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "dbo.usp_FailSourceFileProcessing",
+                                "storedProcedureParameters": {
+                                    "@file_batch_id": {
+                                        "value": {
+                                            "value": "@item().file_batch_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "@pipeline_run_id": {
+                                        "value": {
+                                            "value": "@pipeline().RunId",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "@error_message": {
+                                        "value": {
+                                            "value": "@string(activity('JOB_RetailPulse_Processing').error.message)",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSQL_RetailPulse",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "FE_Fail_Selected_Sales_Files_Gold",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "SP_Load_Gold",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('LK_Get_Pending_Sales_Files').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SP_Fail_Selected_Sales_File_Gold",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "storedProcedureName": "dbo.usp_FailSourceFileProcessing",
+                                "storedProcedureParameters": {
+                                    "@file_batch_id": {
+                                        "value": {
+                                            "value": "@item().file_batch_id",
+                                            "type": "Expression"
+                                        },
+                                        "type": "Int64"
+                                    },
+                                    "@pipeline_run_id": {
+                                        "value": {
+                                            "value": "@pipeline().RunId",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "@error_message": {
+                                        "value": {
+                                            "value": "@string(activity('SP_Load_Gold').error.message)",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "LS_AzureSQL_RetailPulse",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "annotations": [],
+        "lastPublishTime": "2026-11-26T18:50:47Z"
+    },
+    "type": "Microsoft.DataFactory/factories/pipelines"
+}
