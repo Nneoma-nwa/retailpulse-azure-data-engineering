@@ -315,7 +315,7 @@ retailpulse-azure-data-engineering/
 │   └── README.md
 │
 ├── power-bi/
-│   ├── RetailPulse_Dashboard.pbix
+│   ├── RetailpulseVisuals.pbix
 │   ├── screenshots/
 │   │   ├── sales-performance.png
 │   │   └── inventory-health.png
@@ -323,10 +323,10 @@ retailpulse-azure-data-engineering/
 │
 └── docs/
     ├── implementation-notes.md
+    ├── data_dictionary.md
     └── data-quality-summary.md
 ```
 
-*The Power BI project file should be added to the `power-bi/` directory when published. The SQL directory currently contains documentation rather than the original SQL source scripts.*
 
 ---
 
